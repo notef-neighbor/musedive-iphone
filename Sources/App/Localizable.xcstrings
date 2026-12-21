@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Tap the button below, then choose Start Broadcast.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下のボタンをタップし、「ブロードキャストを開始」を選んでください。"
+          }
+        }
+      }
+    },
+    "Start a MuseDive broadcast": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MuseDive のブロードキャストを開始"
+          }
+        }
+      }
+    },
     "%@ could not set up everything. The setup screen shows what is left to do by hand.": {
       "localizations": {
         "ja": {

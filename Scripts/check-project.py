@@ -13,6 +13,13 @@ project=(root/'AdvPilot.xcodeproj/project.pbxproj').read_text()
 for plist in ['Config/Info.plist', 'WidgetExtension/Info.plist']:
     configs = [line for line in project.splitlines() if f'INFOPLIST_FILE = {plist};' in line]
     assert len(configs) == 2 and all('SWIFT_OBJC_BRIDGING_HEADER = Sources/App/MuseBridge.h;' in line for line in configs)
+assert project.count("IPHONEOS_DEPLOYMENT_TARGET = 18.0;") == 2
+for config in ["Config/ScreenRecording.entitlements", "Config/Replay.entitlements"]:
+    assert plistlib.loads((root/config).read_bytes())["com.apple.security.application-groups"] == ["$(REPLAY_GROUP)"]
+for path in ["Config/Info.plist", "BroadcastExtension/Info.plist"]:
+    assert plistlib.loads((root/path).read_bytes())["ReplayGroup"] == "$(REPLAY_GROUP)"
+assert project.count("CODE_SIGN_ENTITLEMENTS = Config/Replay.entitlements;") == 3
+assert project.count("CODE_SIGN_ENTITLEMENTS = Config/ScreenRecording.entitlements;") == 1
 defs=re.findall(r'(?m)^  ([0-9A-F]{24}) =', project)
 assert len(defs)==len(set(defs))>15
 assert set(re.findall(r'\b[0-9A-F]{24}\b',project)) == set(defs)

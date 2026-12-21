@@ -3,6 +3,7 @@ import UIKit
 
 extension ShareStartup.Layout {
     @MainActor static var current: Self? {
+        guard #available(iOS 27, *) else { return nil }
         var info = utsname()
         let app = UIApplication.shared
         guard uname(&info) == 0, UIDevice.current.userInterfaceIdiom == .phone,

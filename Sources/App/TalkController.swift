@@ -87,7 +87,13 @@ final class TalkController: ObservableObject {
         state = .preparing
         heard = ""
         reply = ""
-        status = shortcut == .control || session.screen.isSharing ? String(localized: "Preparing") : String(localized: "Press “\(SystemPath.shareEntireScreen())”")
+        if shortcut == .control || session.screen.isSharing {
+            status = String(localized: "Preparing")
+        } else if #available(iOS 27, *) {
+            status = String(localized: "Press “\(SystemPath.shareEntireScreen())”")
+        } else {
+            status = String(localized: "Start a MuseDive broadcast")
+        }
         failure = nil
         task = Task { [weak self] in
             guard let self else { return }

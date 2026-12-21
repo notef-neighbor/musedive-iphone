@@ -1,5 +1,7 @@
 # MuseDive for iPhone
 
+> **iOS 18 development preview** · [Signing and device test guide](docs/IOS18.md). The published downloads below still require iOS 27.
+
 **Tell Muse what you want to do. Watch it open apps, tap, swipe and type on your iPhone.**
 
 [![Download on the App Store](https://img.shields.io/badge/App_Store-Download_Free-0D96F6?style=for-the-badge&logo=apple&logoColor=white)](https://apps.apple.com/app/musedive/id6848588987)

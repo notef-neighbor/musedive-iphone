@@ -1,5 +1,7 @@
 # MuseDive for iPhone
 
+> **iOS 18 対応の開発版**　[署名と実機テストの手順（英語）](docs/IOS18.md)。以下の配布済み 0.1.3 は引き続き iOS 27 以降が必要です。
+
 [![App Storeから無料ダウンロード](https://img.shields.io/badge/App_Store-無料ダウンロード-0D96F6?style=for-the-badge&logo=apple&logoColor=white)](https://apps.apple.com/app/musedive/id6848588987)
 
 **公開ソース版 0.1.3（Build 12）** では、Mac または Windows の Muse Pair に表示された QR コードを iPhone で読み取って、いつもの Muse に接続できます。[初回接続の手順](#クイックスタート)

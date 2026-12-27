@@ -26,10 +26,16 @@ xcodebuild -quiet -project AdvPilot.xcodeproj -scheme AdvPilot -configuration Re
 mkdir "$stage/Payload"
 app="$stage/Payload/AdvPilot.app"
 ditto "$stage/DerivedData/Build/Products/Release-iphoneos/AdvPilot.app" "$app"
-for bundle in "$app" "$app/PlugIns/AdvPilotWidgets.appex" "$app/PlugIns/AgentFlickKeyboard.appex"; do
+for bundle in "$app" "$app/PlugIns/AdvPilotWidgets.appex" "$app/PlugIns/AgentFlickKeyboard.appex" "$app/PlugIns/MuseDiveBroadcast.appex"; do
   executable=$(plutil -extract CFBundleExecutable raw "$bundle/Info.plist")
   lipo -verify_arch arm64 "$bundle/$executable"
 done
+# A strong dependency would prevent the app from launching on iOS 18.
+otool -l "$app/AdvPilot" | awk '
+  $1 == "cmd" { kind = $2 }
+  $1 == "name" && /ScreenCaptureKit.framework/ { weak = (kind == "LC_LOAD_WEAK_DYLIB") }
+  END { exit !weak }
+' || { echo "ScreenCaptureKit must be weak-linked." >&2; exit 1; }
 cp LICENSE NOTICE THIRD_PARTY_NOTICES.md "$app/"
 (cd "$stage" && zip -qry MuseDive-unsigned.ipa Payload)
 python3 Scripts/check-ipa.py "$stage/MuseDive-unsigned.ipa"

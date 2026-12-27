@@ -7,6 +7,9 @@ struct TalkToPilotIntent: AudioRecordingIntent, LiveActivityIntent {
     static let title: LocalizedStringResource = "Talk to Muse"
     static let description = IntentDescription("Talks to Muse right on the screen you are looking at. If screen sharing is off, MuseDive prepares first.")
     // Dynamic starts in the background and keeps Open When Run out of the existing shortcut.
+    @available(iOS, introduced: 18, obsoleted: 26)
+    static var openAppWhenRun: Bool { true }
+    @available(iOS 26.0, *)
     static let supportedModes: IntentModes = .foreground(.dynamic)
 
     @MainActor
@@ -14,7 +17,7 @@ struct TalkToPilotIntent: AudioRecordingIntent, LiveActivityIntent {
         UserDefaults.standard.set(true, forKey: SetupProgress.Key.roundButtonUsed)
         let session = PilotSession.shared
         let talker = session.talker
-        IntentTrace.note("talk \(systemContext.currentMode.debugDescription) sharing=\(session.screen.isSharing) prepared=\(session.prepared)")
+        IntentTrace.note("talk sharing=\(session.screen.isSharing) prepared=\(session.prepared)")
         defer { talker.protectAudio() }
         // Only a click sent by this startup could itself hit the round button.
         if talker.sendingStartupInput { return .result() }
@@ -33,8 +36,7 @@ struct TalkToPilotIntent: AudioRecordingIntent, LiveActivityIntent {
         IntentTrace.note("talk route=\(route)")
         guard route != .unavailable else { throw TalkUnavailable() }
         if route == .foreground {
-            let switching = systemContext.currentMode != .foreground
-            if switching {
+            if #available(iOS 26, *), systemContext.currentMode != .foreground {
                 try await continueInForeground(alwaysConfirm: false)
             }
             try Task.checkCancellation()

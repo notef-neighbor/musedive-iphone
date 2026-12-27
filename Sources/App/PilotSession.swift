@@ -357,7 +357,7 @@ final class PilotSession: ObservableObject {
         }
         guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return fail(String(localized: "Open \(AppName.display)")) }
         var reason: String?
-        if startup {
+        if #available(iOS 27, *), startup {
             calibration = savedCalibration()
             let target = ShareStartup.Layout.current?.registeredPoint != nil
             switch ShareStartup.preflight(connected: link.hid && link.paired, calibrated: calibration != nil, target: target) {
@@ -374,7 +374,11 @@ final class PilotSession: ObservableObject {
         }
         guard !Task.isCancelled, UIApplication.shared.applicationState == .active else { return fail(String(localized: "Open \(AppName.display)")) }
         let point = startup && reason == nil ? pickerPoint : nil
-        phase = .preparing(String(localized: "Starting screen sharing. Please do not touch the screen."))
+        if #available(iOS 27, *) {
+            phase = .preparing(String(localized: "Starting screen sharing. Please do not touch the screen."))
+        } else {
+            phase = .preparing(String(localized: "Start a MuseDive broadcast"))
+        }
         let manualLayout = startup && point == nil ? ShareStartup.Layout.current : nil
         let outcome = await presentPicker(at: point)
         guard !Task.isCancelled else { return false }
@@ -408,7 +412,16 @@ final class PilotSession: ObservableObject {
             await screen.stop()
             return fail(String(localized: "The sharing sheet closed. Press again."))
         }
-        if startup, screen.isSharing {
+        if #unavailable(iOS 27), screen.isSharing {
+            // The first ReplayKit frame may still show the system picker. Even a saved
+            // calibration must not allow pointer input while that sheet is active.
+            guard await until(60, { UIApplication.shared.applicationState == .active }),
+                  await stays(0.8, { UIApplication.shared.applicationState == .active && self.screen.isSharing }) else {
+                await screen.stop()
+                return fail(String(localized: "Screen sharing did not start. Press again."))
+            }
+        }
+        if #available(iOS 27, *), startup, screen.isSharing {
             let hint = String(localized: "If the sheet stays, tap outside it")
             phase = .preparing(hint)
             talker.preparationHint(hint)

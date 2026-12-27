@@ -66,8 +66,12 @@ struct SelfSetupRunPanel: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("\(AppName.display) is setting up the iPhone").font(.headline)
-                    Text("Please do not touch the screen. If a sheet asks to share the screen, choose “\(SystemPath.shareEntireScreen())”.")
-                        .font(.footnote)
+                    if #available(iOS 27, *) {
+                        Text("Please do not touch the screen. If a sheet asks to share the screen, choose “\(SystemPath.shareEntireScreen())”.")
+                            .font(.footnote)
+                    } else {
+                        Text("Start a MuseDive broadcast").font(.footnote)
+                    }
                     if !status.isEmpty { Text(verbatim: status).font(.footnote).foregroundStyle(Theme.ink2) }
                 }
                 .module()

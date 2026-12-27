@@ -15,13 +15,16 @@ final class ShowAgentRequests: ObservableObject {
 struct ShowAgentIntent: AppIntent {
     static let title: LocalizedStringResource = "Show Muse's avatar"
     static let description = IntentDescription("Shows Muse's face in a small window. While it is up, this does what the window's ⏸ does.")
+    @available(iOS, introduced: 18, obsoleted: 26)
+    static var openAppWhenRun: Bool { true }
+    @available(iOS 26.0, *)
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
 
     @MainActor
     func perform() async throws -> some IntentResult {
         UserDefaults.standard.set(true, forKey: SetupProgress.Key.roundButtonUsed)
         if PilotSession.current?.bubble.pressIfFloating() == true { return .result() }
-        try await continueInForeground(alwaysConfirm: false)
+        if #available(iOS 26, *) { try await continueInForeground(alwaysConfirm: false) }
         ShowAgentRequests.shared.pending = true
         return .result()
     }

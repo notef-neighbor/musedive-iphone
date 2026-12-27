@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 python3 Scripts/check-project.py
+bash Scripts/test-replay.sh
 bash Scripts/fetch-muse-pixel.sh
 # iOS の SDK で型まで検査する（署名も実機も不要）。iOS で使えない API は Mac 用の構文検査では見つからない。
 ios_version="$(sed -n 's/.*IPHONEOS_DEPLOYMENT_TARGET = \([0-9.]*\);.*/\1/p' AdvPilot.xcodeproj/project.pbxproj | head -1)"

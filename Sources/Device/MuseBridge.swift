@@ -436,7 +436,7 @@ final class MuseBridge: ObservableObject {
                 "timeout_ms": 120000,
             ],
             "device.health": [
-                "description": "Report iPhone MuseDive status: the ESP32 board's Bluetooth HID, ScreenCaptureKit, pointer calibration, and screen dimensions.",
+                "description": "Report iPhone MuseDive status: the ESP32 board's Bluetooth HID, screen sharing, pointer calibration, and screen dimensions.",
                 "required": [String: Any](),
                 "optional": [String: Any](),
                 "timeout_ms": 15000,
@@ -460,7 +460,7 @@ final class MuseBridge: ObservableObject {
     static let deviceGuide = """
     # Adv Pilot iPhone Controller
 
-    This gadget is the MuseDive app (MuseDive for iPhone) running directly on the user's iPhone. It captures the iPhone's live screen via ScreenCaptureKit and operates any app on the iPhone through a paired ESP32 board (Cardputer, Stack-chan, or another board running the MuseDive firmware) acting as a Bluetooth mouse and keyboard.
+    This gadget is the MuseDive app (MuseDive for iPhone) running directly on the user's iPhone. It captures the iPhone's live screen via iOS screen sharing and operates any app on the iPhone through a paired ESP32 board (Cardputer, Stack-chan, or another board running the MuseDive firmware) acting as a Bluetooth mouse and keyboard.
 
     ## How to operate any app (Observe -> Act -> Verify)
 
@@ -475,7 +475,7 @@ final class MuseBridge: ObservableObject {
     ## Notes
     - When top_hidden=true, the top 19% may contain a banner. OCR omits that strip and the JPEG remains unchanged. A `phone.tap` label found only there waits for the banner to go, then taps.
     - Screen coordinates are logical points with origin `(0, 0)` at top-left (typically `390 x 844`).
-    - Commands require the MuseDive app to be actively waiting (ScreenCaptureKit sharing on and the ESP32 board's HID connected). Call `device.health` if an action reports not ready.
+    - Commands require the MuseDive app to be actively waiting (screen sharing on and the ESP32 board's HID connected). Call `device.health` if an action reports not ready.
     - Never assume a previous screen layout is still open; apps reopen wherever they were left.
     """
 }
@@ -778,7 +778,7 @@ final class ActiveNoiseSession {
             return
         }
         // Reserve in WebSocket order before the receive loop can dispatch the next invocation.
-        Task.immediate { [weak self] in
+        let invoke: @MainActor () async -> Void = { [weak self] in
             guard let self else { return }
             var result = await self.onInvoke(command, params)
             result["method"] = "link.result"
@@ -794,6 +794,11 @@ final class ActiveNoiseSession {
                 }
                 try? await self.sendControl(result)
             }
+        }
+        if #available(iOS 26, *) {
+            Task.immediate { await invoke() }
+        } else {
+            Task { @MainActor in await invoke() }
         }
     }
 

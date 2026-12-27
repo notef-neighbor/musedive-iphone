@@ -23,6 +23,9 @@ struct AdvPilotApp: App {
 
     private var appView: some View {
         MainView(session: session)
+            #if !targetEnvironment(simulator)
+            .overlay { ReplayConsent(screen: session.screen) }
+            #endif
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { session.movedToBackground() }
                 if phase == .active { session.cameToFront() }

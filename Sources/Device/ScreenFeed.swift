@@ -21,12 +21,25 @@ final class ScreenFeed: ObservableObject {
     let store = ScreenStore()
     /// Timing of a wait that never saw the screen come to rest (counts and ages only), for diagnosing a run.
     var onUnsettled: ((String) -> Void)?
-    private let picker = SCContentSharingPicker.shared
-    private lazy var receiver = PickerBridge(self)
-    private var stream: SCStream?
+    private var modernState: AnyObject?
+    @available(iOS 27, *)
+    private final class Capture {
+        let picker = SCContentSharingPicker.shared
+        let receiver: PickerBridge
+        var stream: SCStream?
+        var observing = false
+        init(_ feed: ScreenFeed) { receiver = PickerBridge(feed) }
+    }
+    @available(iOS 27, *)
+    private var modern: Capture {
+        if let state = modernState as? Capture { return state }
+        let state = Capture(self)
+        modernState = state
+        return state
+    }
+    private var replay: ReplayReceiver?
     private var sink: FrameSink?
     private var generation: UUID?
-    private var observing = false
     private var stoppedAt = -Double.infinity
 
     /// iOS does not show the sharing sheet again right after a capture has ended: asked at once it shows nothing, and
@@ -35,6 +48,8 @@ final class ScreenFeed: ObservableObject {
 
     func start() {
         guard !isSharing, !choosing, UIApplication.shared.applicationState == .active else { return }
+        guard #available(iOS 27, *) else { startReplay(); return }
+        let picker = modern.picker
         guard picker.isAvailable else {
             message = String(localized: "Screen sharing is not available. Check iOS and the device's restrictions.")
             return
@@ -44,16 +59,51 @@ final class ScreenFeed: ObservableObject {
         var settings = SCContentSharingPickerConfiguration()
         settings.showsMicrophoneControl = false
         picker.defaultConfiguration = settings
-        picker.add(receiver); observing = true
+        picker.add(modern.receiver); modern.observing = true
         picker.isActive = true
         picker.present(using: .display)
     }
 
-    var selectionPending: Bool { choosing && stream == nil }
-    var awaitingSelection: Bool { selectionPending && observing && picker.isActive }
+    // ReplayKit always requires a manual tap. Never auto-click its consent sheet.
+    var selectionPending: Bool {
+        guard #available(iOS 27, *) else { return false }
+        return choosing && modern.stream == nil
+    }
+    var awaitingSelection: Bool {
+        guard #available(iOS 27, *) else { return false }
+        return selectionPending && modern.observing && modern.picker.isActive
+    }
 
+    private func startReplay() {
+        let id = UUID()
+        store.reset()
+        let output = FrameSink(store)
+        let receiver = ReplayReceiver()
+        do {
+            try receiver.start(queue: output.queue, frame: { pixels, stamp in
+                output.consume(pixels, stamp)
+            }, ready: { [weak self] in
+                guard let self, self.generation == id else { return }
+                self.choosing = false
+                self.isSharing = true
+                self.message = String(localized: "Sharing the screen (the text read after each operation goes to Muse, and a picture when asked)")
+            }, ended: { [weak self] in
+                guard let self, self.generation == id else { return }
+                await self.stop()
+            })
+            generation = id
+            sink = output
+            replay = receiver
+            choosing = true
+            message = String(localized: "Start a MuseDive broadcast")
+        } catch {
+            message = String(localized: "Screen sharing is not available. Check iOS and the device's restrictions.")
+        }
+    }
+
+    @available(iOS 27, *)
     func selected(_ filter: SCContentFilter) async {
-        guard choosing, stream == nil, let id = generation else { return }
+        guard choosing, modern.stream == nil, let id = generation else { return }
         guard filter.style == .display else {
             await stop(String(localized: "Share the entire screen: choose “\(SystemPath.shareEntireScreen())”"))
             return
@@ -67,8 +117,8 @@ final class ScreenFeed: ObservableObject {
         c.capturesAudio = false
         c.captureDynamicRange = .SDR
         let output = FrameSink(store)
-        let run = SCStream(filter: filter, configuration: c, delegate: receiver)
-        sink = output; stream = run
+        let run = SCStream(filter: filter, configuration: c, delegate: modern.receiver)
+        sink = output; modern.stream = run
         do {
             try run.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue)
             try await run.startCapture()
@@ -80,13 +130,15 @@ final class ScreenFeed: ObservableObject {
         }
     }
 
+    @available(iOS 27, *)
     func cancelled() async {
-        guard choosing, stream == nil else { return }
+        guard choosing, modern.stream == nil else { return }
         await stop(String(localized: "Screen sharing was cancelled"))
     }
 
+    @available(iOS 27, *)
     func failed(_ error: Error, stream candidate: SCStream? = nil) async {
-        if let candidate, stream !== candidate { return }
+        if let candidate, modern.stream !== candidate { return }
         #if !LAB_PAD
         IntentTrace.note("stream error=\((error as NSError).code)")
         #endif
@@ -98,12 +150,22 @@ final class ScreenFeed: ObservableObject {
         if isSharing { IntentTrace.note("sharing stopped by \(caller)") }
         #endif
         generation = nil; choosing = false; isSharing = false
-        let oldRun = stream; stream = nil; sink = nil
+        replay?.stop()
+        replay = nil
+        sink = nil
         store.reset()
-        if observing { picker.isActive = false; picker.remove(receiver); observing = false }
         message = text
-        try? await oldRun?.stopCapture()
-        if oldRun != nil { stoppedAt = HostClock.seconds }
+        if #available(iOS 27, *), let state = modernState as? Capture {
+            let oldRun = state.stream
+            state.stream = nil
+            if state.observing {
+                state.picker.isActive = false
+                state.picker.remove(state.receiver)
+                state.observing = false
+            }
+            try? await oldRun?.stopCapture()
+            if oldRun != nil { stoppedAt = HostClock.seconds }
+        }
     }
 
     /// Red and green share of a region of the screen (fractions), for the in-app click test. nil stops measuring.
@@ -426,6 +488,7 @@ final class ScreenStore: @unchecked Sendable {
     }
 }
 
+@available(iOS 27, *)
 private final class PickerBridge: NSObject, SCContentSharingPickerObserver, SCStreamDelegate, @unchecked Sendable {
     weak var owner: ScreenFeed?
     init(_ owner: ScreenFeed) { self.owner = owner }
@@ -443,7 +506,22 @@ private final class PickerBridge: NSObject, SCContentSharingPickerObserver, SCSt
     }
 }
 
-private final class FrameSink: NSObject, SCStreamOutput, @unchecked Sendable {
+@available(iOS 27, *)
+extension FrameSink: SCStreamOutput {
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen, sample.isValid,
+              let rows = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+              let info = rows.first, let status = info[.status] as? Int,
+              status == SCFrameStatus.complete.rawValue || status == SCFrameStatus.started.rawValue,
+              let pixels = CMSampleBufferGetImageBuffer(sample),
+              let displayTime = info[.displayTime] as? NSNumber else { return }
+        let stamp = CMClockMakeHostTimeFromSystemUnits(displayTime.uint64Value).seconds
+        guard stamp.isFinite, stamp > 0, stamp <= HostClock.seconds + 0.05 else { return }
+        consume(pixels, stamp)
+    }
+}
+
+private final class FrameSink: NSObject, @unchecked Sendable {
     let queue = DispatchQueue(label: "AdvPilot.screen", qos: .userInitiated)
     // Each cache belongs to one serial queue and dies with this capture session.
     private let encoder = DispatchQueue(label: "AdvPilot.jpeg", qos: .userInitiated)
@@ -562,15 +640,7 @@ private final class FrameSink: NSObject, SCStreamOutput, @unchecked Sendable {
         }
     }
 
-    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, sample.isValid,
-              let rows = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-              let info = rows.first, let status = info[.status] as? Int,
-              status == SCFrameStatus.complete.rawValue || status == SCFrameStatus.started.rawValue,
-              let pixels = CMSampleBufferGetImageBuffer(sample),
-              let displayTime = info[.displayTime] as? NSNumber else { return }
-        let stamp = CMClockMakeHostTimeFromSystemUnits(displayTime.uint64Value).seconds
-        guard stamp.isFinite, stamp > 0, stamp <= HostClock.seconds + 0.05 else { return }
+    func consume(_ pixels: CVPixelBuffer, _ stamp: Double) {
         store.frameArrived(at: stamp)
         held = (pixels, stamp)
         if !pendingGrids.isEmpty {
